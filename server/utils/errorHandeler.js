@@ -16,6 +16,11 @@ const errorHandler = (error, req, res, next) => {
     if (error.name === "InvalidEntry") {
       return res.status(error.status).json({ error: error.message });
     }
+    if (error.name === "CorsError") {
+      return res
+        .status(error.status || 403)
+        .json({ success: false, error: error.message });
+    }
   
     //return res.status(500).json({ error: "Server Error", reason: error.message });
     res.status(500).json({

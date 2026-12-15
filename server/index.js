@@ -6,6 +6,7 @@ require('dotenv').config();
 const router = require("./routes");
 
 var cors = require('cors');
+const { corsOptions } = require("./config/corsConfig.js");
 const errorHandler = require('./utils/errorHandeler.js');
 
 const app = express();
@@ -13,12 +14,13 @@ const app = express();
 // Connect to the database
 dbconfig();
 
+// Centralized CORS middleware (must precede routes and auth middleware)
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
+
 // Middleware to parse incoming JSON bodies
 app.use(express.json()); // Make sure this is added to parse JSON in POST/PUT requests
 app.use(express.urlencoded({ extended: true })); // For parsing application/x-www-form-urlencoded
-
-// CORS middleware
-app.use(cors());
 
 // Static file serving for uploads (e.g., photos)
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
