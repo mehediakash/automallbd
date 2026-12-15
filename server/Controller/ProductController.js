@@ -5,6 +5,12 @@ const brandModel = require("../model/brandModel");
 const categoryModel = require("../model/categoryModel");
 const subcategoryModel = require("../model/subCategoryModel");
 const cloudinaryService = require("../services/cloudinaryService");
+const CustomerGroup = require("../model/customerGroupModel");
+const mongoose = require("mongoose");
+const {
+  projectProductForUser,
+  projectProductsForUser,
+} = require("../utils/pricingHelper");
 
 async function uploadProduct(req, res) {
   prodcutUploads(req, res, async (err) => {
@@ -51,6 +57,28 @@ async function uploadProduct(req, res) {
       const photoUrls = uploadedAssets.map((asset) => asset.url);
       const photoPublicIds = uploadedAssets.map((asset) => asset.public_id);
 
+      let parsedGroupPricing = [];
+      if (req.body.groupPricing) {
+        const rawGP =
+          typeof req.body.groupPricing === "string"
+            ? JSON.parse(req.body.groupPricing)
+            : req.body.groupPricing;
+        if (Array.isArray(rawGP)) {
+          parsedGroupPricing = await sanitizeGroupPricingEntries(rawGP);
+        }
+      }
+
+      let parsedGroupMOQ = [];
+      if (req.body.groupMOQ) {
+        const rawGM =
+          typeof req.body.groupMOQ === "string"
+            ? JSON.parse(req.body.groupMOQ)
+            : req.body.groupMOQ;
+        if (Array.isArray(rawGM)) {
+          parsedGroupMOQ = await sanitizeGroupMoqEntries(rawGM);
+        }
+      }
+
       const newProduct = new uploadProductModel({
         title,
         details,
@@ -64,6 +92,8 @@ async function uploadProduct(req, res) {
         category,
         subCategory,
         brand,
+        groupPricing: parsedGroupPricing,
+        groupMOQ: parsedGroupMOQ,
       });
 
       await newProduct.save();
@@ -119,7 +149,10 @@ async function getAllProduct(req, res) {
       .populate("category", "name")
       .populate("subCategory", "name")
       .populate("brand");
-    res.status(200).json({ success: true, data: products });
+    res.status(200).json({
+      success: true,
+      data: projectProductsForUser(products, req.user),
+    });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
   }
@@ -138,7 +171,10 @@ async function getproduct(req, res) {
       return res.status(404).json({ message: "Product not found" });
     }
 
-    res.status(200).json({ success: true, product });
+    res.status(200).json({
+      success: true,
+      product: projectProductForUser(product, req.user),
+    });
   } catch (error) {
     res
       .status(500)
@@ -239,6 +275,26 @@ async function editProduct(req, res) {
       if (category !== undefined) product.category = category;
       if (subCategory !== undefined) product.subCategory = subCategory;
 
+      if (req.body.groupPricing !== undefined) {
+        const rawGP =
+          typeof req.body.groupPricing === "string"
+            ? JSON.parse(req.body.groupPricing)
+            : req.body.groupPricing;
+        if (Array.isArray(rawGP)) {
+          product.groupPricing = await sanitizeGroupPricingEntries(rawGP);
+        }
+      }
+
+      if (req.body.groupMOQ !== undefined) {
+        const rawGM =
+          typeof req.body.groupMOQ === "string"
+            ? JSON.parse(req.body.groupMOQ)
+            : req.body.groupMOQ;
+        if (Array.isArray(rawGM)) {
+          product.groupMOQ = await sanitizeGroupMoqEntries(rawGM);
+        }
+      }
+
       // Save updated product
       await product.save();
 
@@ -333,6 +389,254 @@ const removeImage = async (req, res) => {
   }
 };
 
+async function sanitizeGroupPricingEntries(groupPricing) {
+  const seenGroups = new Set();
+  const sanitizedEntries = [];
+
+  for (const entry of groupPricing) {
+    const groupId = String(entry?.customerGroup?._id || entry?.customerGroup || "");
+    if (!mongoose.Types.ObjectId.isValid(groupId)) {
+      throw new Error("Invalid customerGroup ID in groupPricing");
+    }
+    if (seenGroups.has(groupId)) {
+      throw new Error("Duplicate customerGroup entries are not allowed for a single product");
+    }
+    seenGroups.add(groupId);
+
+    const priceVal = Number(entry?.customPrice);
+    if (
+      entry?.customPrice === undefined ||
+      entry?.customPrice === null ||
+      entry?.customPrice === "" ||
+      !Number.isFinite(priceVal) ||
+      priceVal < 0
+    ) {
+      throw new Error("customPrice must be a valid non-negative number");
+    }
+
+    const groupExists = await CustomerGroup.exists({ _id: groupId });
+    if (!groupExists) {
+      throw new Error(`CustomerGroup ${groupId} does not exist`);
+    }
+
+    sanitizedEntries.push({
+      customerGroup: groupId,
+      customPrice: Math.round((priceVal + Number.EPSILON) * 100) / 100,
+      isActive: entry?.isActive !== undefined ? Boolean(entry.isActive) : true,
+    });
+  }
+
+  return sanitizedEntries;
+}
+
+async function sanitizeGroupMoqEntries(groupMOQ) {
+  const seenGroups = new Set();
+  const sanitizedEntries = [];
+
+  for (const entry of groupMOQ) {
+    const groupId = String(entry?.customerGroup?._id || entry?.customerGroup || "");
+    if (!mongoose.Types.ObjectId.isValid(groupId)) {
+      throw new Error("Invalid customerGroup ID in groupMOQ");
+    }
+    if (seenGroups.has(groupId)) {
+      throw new Error("Duplicate customerGroup entries are not allowed for a single product");
+    }
+    seenGroups.add(groupId);
+
+    const moqVal = Number(entry?.moq);
+    if (!Number.isInteger(moqVal) || moqVal < 1) {
+      throw new Error("moq must be a positive integer (>= 1)");
+    }
+
+    const groupExists = await CustomerGroup.exists({ _id: groupId });
+    if (!groupExists) {
+      throw new Error(`CustomerGroup ${groupId} does not exist`);
+    }
+
+    sanitizedEntries.push({
+      customerGroup: groupId,
+      moq: moqVal,
+      isActive: entry?.isActive !== undefined ? Boolean(entry.isActive) : true,
+    });
+  }
+
+  return sanitizedEntries;
+}
+
+async function getProductGroupPricing(req, res) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid product ID" });
+    }
+
+    const product = await uploadProductModel
+      .findById(id)
+      .select("title price discountPrice groupPricing")
+      .populate("groupPricing.customerGroup", "name slug isActive defaultDiscountType defaultDiscountValue pricingEnabled");
+
+    if (!product) {
+      return res.status(404).json({ success: false, message: "Product not found" });
+    }
+
+    return res.status(200).json({
+      success: true,
+      product: {
+        _id: product._id,
+        title: product.title,
+        price: product.price,
+        discountPrice: product.discountPrice,
+        groupPricing: product.groupPricing || [],
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to get product group pricing",
+      error: error.message,
+    });
+  }
+}
+
+async function updateProductGroupPricing(req, res) {
+  try {
+    const { id } = req.params;
+    const { groupPricing } = req.body || {};
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid product ID" });
+    }
+
+    if (!Array.isArray(groupPricing)) {
+      return res.status(400).json({
+        success: false,
+        message: "groupPricing must be an array",
+      });
+    }
+
+    const product = await uploadProductModel.findById(id);
+    if (!product) {
+      return res.status(404).json({ success: false, message: "Product not found" });
+    }
+
+    let sanitizedEntries;
+    try {
+      sanitizedEntries = await sanitizeGroupPricingEntries(groupPricing);
+    } catch (validationError) {
+      return res.status(400).json({
+        success: false,
+        message: validationError.message,
+      });
+    }
+
+    product.groupPricing = sanitizedEntries;
+    await product.save();
+
+    const updated = await uploadProductModel
+      .findById(id)
+      .select("title price discountPrice groupPricing")
+      .populate("groupPricing.customerGroup", "name slug isActive defaultDiscountType defaultDiscountValue pricingEnabled");
+
+    return res.status(200).json({
+      success: true,
+      message: "Product group pricing updated successfully",
+      groupPricing: updated.groupPricing,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update product group pricing",
+      error: error.message,
+    });
+  }
+}
+
+async function getProductGroupMOQ(req, res) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid product ID" });
+    }
+
+    const product = await uploadProductModel
+      .findById(id)
+      .select("title groupMOQ")
+      .populate("groupMOQ.customerGroup", "name slug isActive defaultMOQ moqEnabled");
+
+    if (!product) {
+      return res.status(404).json({ success: false, message: "Product not found" });
+    }
+
+    return res.status(200).json({
+      success: true,
+      product: {
+        _id: product._id,
+        title: product.title,
+        groupMOQ: product.groupMOQ || [],
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to get product group MOQ",
+      error: error.message,
+    });
+  }
+}
+
+async function updateProductGroupMOQ(req, res) {
+  try {
+    const { id } = req.params;
+    const { groupMOQ } = req.body || {};
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid product ID" });
+    }
+
+    if (!Array.isArray(groupMOQ)) {
+      return res.status(400).json({
+        success: false,
+        message: "groupMOQ must be an array",
+      });
+    }
+
+    const product = await uploadProductModel.findById(id);
+    if (!product) {
+      return res.status(404).json({ success: false, message: "Product not found" });
+    }
+
+    let sanitizedEntries;
+    try {
+      sanitizedEntries = await sanitizeGroupMoqEntries(groupMOQ);
+    } catch (validationError) {
+      return res.status(400).json({
+        success: false,
+        message: validationError.message,
+      });
+    }
+
+    product.groupMOQ = sanitizedEntries;
+    await product.save();
+
+    const updated = await uploadProductModel
+      .findById(id)
+      .select("title groupMOQ")
+      .populate("groupMOQ.customerGroup", "name slug isActive defaultMOQ moqEnabled");
+
+    return res.status(200).json({
+      success: true,
+      message: "Product group MOQ updated successfully",
+      groupMOQ: updated.groupMOQ,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update product group MOQ",
+      error: error.message,
+    });
+  }
+}
+
 module.exports = {
   uploadProduct,
   getAllProduct,
@@ -340,4 +644,8 @@ module.exports = {
   deleteProduct,
   getproduct,
   removeImage,
+  getProductGroupPricing,
+  updateProductGroupPricing,
+  getProductGroupMOQ,
+  updateProductGroupMOQ,
 };

@@ -1,19 +1,35 @@
-const express = require("express")
-const _ = express.Router()
-const { Createcategory, subCategoryController, DeleteCategory, DeleteSubcategory, updateCategory, getCategory, getAllCategory, getAllSubCategories, getSubCategory, updateSubCategory } = require("../../Controller/CategoryController")
+const express = require("express");
+const _ = express.Router();
+const {
+  Createcategory,
+  subCategoryController,
+  DeleteCategory,
+  DeleteSubcategory,
+  updateCategory,
+  getCategory,
+  getAllCategory,
+  getAllSubCategories,
+  getSubCategory,
+  updateSubCategory,
+} = require("../../Controller/CategoryController");
+const {
+  requireAuth,
+  requireAdmin,
+} = require("../../middleware/authMiddleware");
 
-_.post('/createCategory',Createcategory)
-_.get('/getCategory',getAllCategory)
-_.get('/getCategory/:id',getCategory)
-_.delete('/deleteCategory/:id',DeleteCategory)
-_.put('/UpdateCategory/:id',updateCategory)
+// Public category & subcategory browsing
+_.get("/getCategory", getAllCategory);
+_.get("/getCategory/:id", getCategory);
+_.get("/getSubCategory", getAllSubCategories);
+_.get("/getSubCategory/:id", getSubCategory);
 
+// Protected Admin category & subcategory management
+_.post("/createCategory", requireAuth, requireAdmin, Createcategory);
+_.delete("/deleteCategory/:id", requireAuth, requireAdmin, DeleteCategory);
+_.put("/UpdateCategory/:id", requireAuth, requireAdmin, updateCategory);
 
-_.post('/subCategory',subCategoryController)
-_.get('/getSubCategory',getAllSubCategories)
-_.get('/getSubCategory/:id',getSubCategory)
-_.delete('/deleteSubCategory/:id',DeleteSubcategory)
-_.put('/UpdateSubCategory/:id',updateSubCategory)
+_.post("/subCategory", requireAuth, requireAdmin, subCategoryController);
+_.delete("/deleteSubCategory/:id", requireAuth, requireAdmin, DeleteSubcategory);
+_.put("/UpdateSubCategory/:id", requireAuth, requireAdmin, updateSubCategory);
 
-
-module.exports = _
+module.exports = _;

@@ -25,11 +25,14 @@ import { IoMdLogOut } from "react-icons/io";
 
 import { useDispatch, useSelector } from "react-redux";
 import { activeUser } from "../Slices/userSlices";
+import axios from "../Components/Axios";
 import AddDiscount from "../Pages/AddDiscount";
 import AddReview from "../Pages/AddReview";
 import ApplayCuppon from "../Pages/ApplayCuppon";
 import logoImage from "../../src/assets/White.png";
 import BrandComponent from "../Pages/Brand";
+import Customers from "../Pages/Customers";
+import PricingManagement from "../Pages/PricingManagement";
 const { Search } = Input;
 const { Header, Sider, Content } = Layout;
 
@@ -40,9 +43,29 @@ const MainLayout = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   useEffect(() => {
-    if (selectore?.users?.userValue?.success?.role !== "aklogicAdmin") {
+    const stored = selectore?.users?.userValue;
+    const role = stored?.success?.systemRole || stored?.success?.role;
+    if (!stored?.token || (role !== "aklogicAdmin" && role !== "admin")) {
+      localStorage.removeItem("user");
+      dispatch(activeUser(null));
       navigate("/");
+      return;
     }
+
+    // Verify token and admin role with backend
+    axios
+      .get("/auth/me")
+      .then((res) => {
+        const serverRole = res?.data?.user?.systemRole || res?.data?.user?.role;
+        if (serverRole !== "aklogicAdmin" && serverRole !== "admin") {
+          localStorage.removeItem("user");
+          dispatch(activeUser(null));
+          navigate("/");
+        }
+      })
+      .catch(() => {
+        // 401 interceptor handles cleanup and redirect
+      });
   }, []);
 
   const handleMenuItemClick = (key) => {
@@ -98,6 +121,12 @@ const MainLayout = () => {
     case "12":
       content = <BrandComponent />;
       break;
+    case "13":
+      content = <Customers />;
+      break;
+    case "14":
+      content = <PricingManagement />;
+      break;
     default:
       content = (
         <div className="text-center text-xl font-bold py-10">
@@ -110,6 +139,8 @@ const MainLayout = () => {
     // getItem("Dashboard", "1", <UserOutlined />),
 
     getItem("Order", "2", <FileOutlined />),
+    getItem("Customers", "13", <TeamOutlined />),
+    getItem("Pricing & MOQ", "14", <FileOutlined />),
     getItem("ADD Category", "5", <FileOutlined />),
 
     getItem("Product", "sub4", <UploadOutlined />, [

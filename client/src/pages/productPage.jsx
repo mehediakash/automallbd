@@ -9,7 +9,7 @@ import axios from "../Components/Axios";
 import "slick-carousel/slick/slick.css";
 import "slick-carousel/slick/slick-theme.css";
 import ProductCard from "../Components/ProductCard";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { addToCart } from "../Components/store/slices/cartSlice";
 import { getImageUrl } from "../Components/Serverlink";
 import { trackEvent } from "../Components/FacebookPixel";
@@ -26,6 +26,7 @@ const ProductPage = () => {
   const [selectedColor, setSelectedColor] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
   const dispatch = useDispatch();
+  const customerToken = useSelector((state) => state.orebiReducer.customerToken);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -36,23 +37,26 @@ const ProductPage = () => {
       try {
         setLoading(true);
         const response = await axios.get(`/product/singelproduct/${id}`);
-        setProduct(response.data.product);
+        const prod = response.data.product;
+        setProduct(prod);
+        const minMoq = Math.max(1, Number(prod?.effectiveMoq || 1));
+        setQuantity(minMoq);
 
-        if (response.data.product?.category?._id) {
+        if (prod?.category?._id) {
           const relatedResponse = await axios.get(
-            `/category/getCategory/${response.data.product.category._id}`,
+            `/category/getCategory/${prod.category._id}`,
           );
           setRelatedProducts(relatedResponse.data.category.product || []);
         }
 
         // Fire ViewContent Event when Product Loads
-        if (response.data.product) {
+        if (prod) {
           trackEvent("ViewContent", {
-            content_name: response.data.product.title,
-            content_category: response.data.product.category?.name || "Unknown",
-            content_ids: [response.data.product._id],
+            content_name: prod.title,
+            content_category: prod.category?.name || "Unknown",
+            content_ids: [prod._id],
             currency: "BDT",
-            value: response.data.product.price,
+            value: prod.price,
           });
         }
       } catch (error) {
@@ -63,7 +67,7 @@ const ProductPage = () => {
     };
 
     fetchProduct();
-  }, [id]);
+  }, [id, customerToken]);
 
   if (loading) {
     return (
@@ -84,6 +88,10 @@ const ProductPage = () => {
     details,
     price,
     discountPrice,
+    regularPrice,
+    pricingType,
+    appliedCustomerGroup,
+    effectiveMoq = 1,
     description,
     photo = [],
     category,
@@ -91,6 +99,12 @@ const ProductPage = () => {
     size,
     color,
   } = product;
+
+  const minMoq = Math.max(1, Number(effectiveMoq || 1));
+  const hasGroupDiscount =
+    (pricingType === "custom" || pricingType === "percentage") &&
+    regularPrice !== undefined &&
+    Number(regularPrice) > Number(price);
 
   // Normalize available sizes and colors
   const availableSizes = Array.isArray(size)
@@ -132,6 +146,11 @@ const ProductPage = () => {
       return false;
     }
 
+    if (Number(quantity) < minMoq) {
+      alert(`Minimum order quantity for this product is ${minMoq}.`);
+      return false;
+    }
+
     dispatch(
       addToCart({
         _id: id,
@@ -139,6 +158,7 @@ const ProductPage = () => {
         size: selectedSize || undefined,
         color: selectedColor || undefined,
         quantity: quantity,
+        effectiveMoq: minMoq,
         image: getImageUrl(photo[0]),
         price: price,
       }),
@@ -204,15 +224,32 @@ const ProductPage = () => {
           <div>
             <h1 className="text-3xl font-bold text-white">{title}</h1>
 
-            <div className="text-3xl font-semibold text-red-600 mt-4">
-              {price} TK
-              {discountPrice && (
-                <span className="text-gray-500 line-through">
+            <div className="text-3xl font-semibold text-red-600 mt-4 flex items-center flex-wrap gap-3">
+              <span>{price} TK</span>
+              {hasGroupDiscount && (
+                <span className="text-lg text-gray-400 line-through">
+                  {regularPrice} TK
+                </span>
+              )}
+              {!hasGroupDiscount && discountPrice && (
+                <span className="text-gray-500 line-through text-xl">
                   {" "}
                   {discountPrice} TK
                 </span>
               )}
+              {appliedCustomerGroup && pricingType !== "retail" && (
+                <span className="text-xs bg-primary text-white px-2.5 py-1 rounded-full font-medium">
+                  {pricingType === "custom"
+                    ? `${appliedCustomerGroup.name} Custom Price`
+                    : `${appliedCustomerGroup.name} Price`}
+                </span>
+              )}
             </div>
+            {minMoq > 1 && (
+              <p className="text-sm text-amber-400 mt-2 font-medium">
+                Minimum Order Quantity (MOQ): {minMoq} units
+              </p>
+            )}
 
             {/* Available Sizes - Rendered ONLY if product has sizes */}
             {hasSizes && (
@@ -260,10 +297,10 @@ const ProductPage = () => {
 
             <div className="flex items-center flex-wrap gap-4 mt-6">
               <InputNumber
-                min={1}
-                max={10}
+                min={minMoq}
+                max={10000}
                 value={quantity}
-                onChange={setQuantity}
+                onChange={(val) => setQuantity(val || minMoq)}
               />
               <Button
                 onClick={handleAddToCart}
@@ -317,6 +354,7 @@ const ProductPage = () => {
                   img={getImageUrl(relatedProduct.photo[0])}
                   price={relatedProduct.price}
                   id={relatedProduct._id}
+                  product={relatedProduct}
                 />
               ))
             ) : (

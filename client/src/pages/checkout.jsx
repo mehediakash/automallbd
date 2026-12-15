@@ -1,26 +1,48 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import axios from "../Components/Axios";
-import { resetCart } from "../Components/store/slices/cartSlice";
+import {
+  resetCart,
+  syncCartWithServer,
+} from "../Components/store/slices/cartSlice";
 import DistrictSelect from "../Components/DistrictSelect";
 import { calculateShipping } from "../constants/districts";
 import { FaTruck, FaMapMarkerAlt, FaCheckCircle } from "react-icons/fa";
 
 const CheckoutPage = () => {
+  const { products, customerUser, customerToken } = useSelector(
+    (state) => state.orebiReducer,
+  );
   const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    phoneNumber: "",
-    district: "",
-    streetAddress: "",
+    name: customerUser?.name || "",
+    email: customerUser?.email || "",
+    phoneNumber: customerUser?.phone || "",
+    district: customerUser?.businessDistrict || "",
+    streetAddress: customerUser?.businessAddress || "",
   });
   const [districtError, setDistrictError] = useState(false);
   const dispatch = useDispatch();
   const [loading, setLoading] = useState(false);
-
-  const products = useSelector((state) => state.orebiReducer.products);
   const navigate = useNavigate();
+
+  // Sync authoritative backend prices & MOQs on checkout load
+  useEffect(() => {
+    if (products.length === 0) return;
+    axios
+      .post("/pricing/validate-cart", {
+        items: products.map((p) => ({
+          productId: p._id,
+          quantity: p.quantity,
+        })),
+      })
+      .then(({ data }) => {
+        if (data.success) {
+          dispatch(syncCartWithServer(data.items));
+        }
+      })
+      .catch(() => {});
+  }, [customerToken]);
 
   // Dynamically calculate shipping based on selected district
   const shippingInfo = calculateShipping(formData.district);
@@ -73,6 +95,26 @@ const CheckoutPage = () => {
 
     try {
       setLoading(true);
+
+      // Authoritative backend cart/MOQ validation before placing orders
+      const { data: validation } = await axios.post("/pricing/validate-cart", {
+        items: products.map((p) => ({
+          productId: p._id,
+          quantity: p.quantity,
+        })),
+      });
+      if (validation.success) {
+        dispatch(syncCartWithServer(validation.items));
+        if (!validation.allValid) {
+          const invalidItem = (validation.items || []).find((i) => !i.moqValid);
+          setLoading(false);
+          alert(
+            invalidItem?.moqMessage ||
+              "One or more items do not meet Minimum Order Quantity (MOQ)."
+          );
+          return;
+        }
+      }
 
       // Store product IDs to send as orderNumber
       const productIds = [];

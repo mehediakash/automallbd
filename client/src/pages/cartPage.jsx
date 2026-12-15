@@ -1,14 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link } from "react-router-dom";
-import { resetCart } from "../Components/store/slices/cartSlice";
+import axios from "../Components/Axios";
+import {
+  resetCart,
+  syncCartWithServer,
+} from "../Components/store/slices/cartSlice";
 import ItemCard from "../Components/ItemCard";
 
 const Cart = () => {
   const dispatch = useDispatch();
-  const products = useSelector((state) => state.orebiReducer.products);
+  const { products, customerToken } = useSelector(
+    (state) => state.orebiReducer,
+  );
   const [totalAmt, setTotalAmt] = useState("");
-  ;
+  const [moqAllValid, setMoqAllValid] = useState(true);
+  const [validationError, setValidationError] = useState("");
+
   useEffect(() => {
     let price = 0;
     products.map((item) => {
@@ -17,6 +25,39 @@ const Cart = () => {
     });
     setTotalAmt(price);
   }, [products]);
+
+  const cartSignature = products
+    .map((p) => `${p._id}:${p.quantity}`)
+    .join("|");
+
+  useEffect(() => {
+    if (products.length === 0) {
+      setMoqAllValid(true);
+      setValidationError("");
+      return;
+    }
+
+    const validateWithBackend = async () => {
+      try {
+        const { data } = await axios.post("/pricing/validate-cart", {
+          items: products.map((p) => ({
+            productId: p._id,
+            quantity: p.quantity,
+          })),
+        });
+        if (data.success) {
+          dispatch(syncCartWithServer(data.items));
+          setMoqAllValid(Boolean(data.allValid));
+          const firstErr = (data.items || []).find((i) => !i.moqValid);
+          setValidationError(firstErr?.moqMessage || "");
+        }
+      } catch (err) {
+        console.error("Cart validation failed:", err);
+      }
+    };
+
+    validateWithBackend();
+  }, [cartSignature, customerToken]);
 
   return (
     <div className="container mx-auto px-4 mt-[100px]">
@@ -62,12 +103,27 @@ const Cart = () => {
                   </span>
                 </p>
               </div>
+              {!moqAllValid && validationError && (
+                <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded">
+                  {validationError}
+                </div>
+              )}
               <div className="flex justify-end">
-                <Link to="/checkout">
-                  <button className="w-52 h-10 bg-primary text-white  duration-300">
+                {moqAllValid ? (
+                  <Link to="/checkout">
+                    <button className="w-52 h-10 bg-primary text-white duration-300">
+                      Proceed to Checkout
+                    </button>
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="w-52 h-10 bg-gray-400 text-white cursor-not-allowed"
+                  >
                     Proceed to Checkout
                   </button>
-                </Link>
+                )}
               </div>
             </div>
           </div>

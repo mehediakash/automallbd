@@ -1,14 +1,25 @@
 const express = require("express");
-const { createOrder, getAllOrder, editOrder, deleteOrder, getBrandById } = require("../../Controller/OrderController");
-const _ = express.Router()
+const {
+  createOrder,
+  getAllOrder,
+  editOrder,
+  deleteOrder,
+  getBrandById,
+} = require("../../Controller/OrderController");
+const {
+  authenticate,
+  requireAuth,
+  requireAdmin,
+} = require("../../middleware/authMiddleware");
+const _ = express.Router();
 
+// Public guest checkout (optional JWT awareness)
+_.post("/createOrder", authenticate, createOrder);
 
-_.post('/createOrder', createOrder)
-_.get('/getOrder', getAllOrder)
-_.get('/getOrder/:id', getBrandById)
-_.put("/editOrder/:id", editOrder);
-_.delete("/deleteOrder/:id", deleteOrder);
+// Protected Admin order management
+_.get("/getOrder", requireAuth, requireAdmin, getAllOrder);
+_.get("/getOrder/:id", requireAuth, requireAdmin, getBrandById);
+_.put("/editOrder/:id", requireAuth, requireAdmin, editOrder);
+_.delete("/deleteOrder/:id", requireAuth, requireAdmin, deleteOrder);
 
-
-
-module.exports = _
+module.exports = _;

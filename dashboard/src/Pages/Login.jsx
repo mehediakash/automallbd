@@ -10,9 +10,13 @@ const Login = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const selectore = useSelector((state) => state);
+  const isAdminUser = (userData) => {
+    const role = userData?.success?.systemRole || userData?.success?.role;
+    return Boolean(userData?.token) && (role === "aklogicAdmin" || role === "admin");
+  };
+
   useEffect(() => {
-    // console.log(selectore?.users?.userValue?.data?.user?.email);
-    if (selectore?.users?.userValue?.success?.role == "aklogicAdmin") {
+    if (isAdminUser(selectore?.users?.userValue)) {
       return navigate("/dashboard");
     }
     if (
@@ -30,10 +34,9 @@ const Login = () => {
 
       localStorage.setItem("user", JSON.stringify(response.data));
       dispatch(activeUser(response?.data));
-      console.log(response?.data?.success);
 
       setTimeout(() => {
-        if (response?.data?.success?.role === "aklogicAdmin") {
+        if (isAdminUser(response?.data)) {
           return navigate("/dashboard");
         } else {
           navigate("/");

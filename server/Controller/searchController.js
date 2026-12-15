@@ -1,4 +1,5 @@
 const uploadProductModel = require("../model/uploadProductModel");
+const { projectProductsForUser } = require("../utils/pricingHelper");
 
 async function searchProducts(req, res) {
     try {
@@ -49,7 +50,7 @@ async function searchProducts(req, res) {
             total,
             page: Number(page),
             limit: Number(limit),
-            products,
+            products: projectProductsForUser(products, req.user),
         });
     } catch (error) {
         res.status(500).json({ success: false, message: "Failed to search products", error: error.message });

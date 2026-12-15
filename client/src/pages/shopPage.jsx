@@ -5,8 +5,10 @@ import ProductCard from "../Components/ProductCard";
 import { RiListSettingsLine } from "react-icons/ri";
 import axios from "../Components/Axios";
 import ServerLink, { getImageUrl } from "../Components/Serverlink";
+import { useSelector } from "react-redux";
 
 const ShopPage = () => {
+  const customerToken = useSelector((state) => state.orebiReducer.customerToken);
   const [view, setView] = useState("grid"); // Grid or list view
   const [sortOption, setSortOption] = useState("default"); // Sorting option
   const [isSidebarOpen, setIsSidebarOpen] = useState(false); // Sidebar toggle
@@ -26,7 +28,7 @@ const ShopPage = () => {
     fetchProducts();
     fetchCategories();
     fetchBrands();
-  }, []);
+  }, [customerToken]);
 
   // Update filtered products when filters or sorting change
   useEffect(() => {

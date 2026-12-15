@@ -18,6 +18,15 @@ const ProductCard = ({
 }) => {
   const dispatch = useDispatch();
 
+  const effectiveMoq = Math.max(1, Number(product?.effectiveMoq || 1));
+  const regularPrice = product?.regularPrice;
+  const pricingType = product?.pricingType;
+  const appliedGroup = product?.appliedCustomerGroup;
+  const hasGroupDiscount =
+    (pricingType === "custom" || pricingType === "percentage") &&
+    regularPrice !== undefined &&
+    Number(regularPrice) > Number(price);
+
   const handleAddToCart = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -27,7 +36,8 @@ const ProductCard = ({
         _id: id,
         name: title,
         size: size,
-        quantity: 1,
+        quantity: effectiveMoq,
+        effectiveMoq,
         image: img,
         price: price,
       }),
@@ -75,10 +85,27 @@ const ProductCard = ({
           </p>
         )}
 
-        <p className="mt-1 font-bold text-xs sm:text-sm md:text-base text-primary flex items-center gap-0.5">
-          <span>{price}</span>{" "}
-          <TbCurrencyTaka className="text-base sm:text-lg" />
-        </p>
+        <div className="mt-1 flex items-center flex-wrap gap-1.5">
+          <p className="font-bold text-xs sm:text-sm md:text-base text-primary flex items-center gap-0.5">
+            <span>{price}</span>{" "}
+            <TbCurrencyTaka className="text-base sm:text-lg" />
+          </p>
+          {hasGroupDiscount && (
+            <span className="text-[11px] text-gray-400 line-through">
+              {regularPrice} ৳
+            </span>
+          )}
+          {appliedGroup && pricingType !== "retail" && (
+            <span className="text-[10px] bg-primary/20 text-primary px-1.5 py-0.5 rounded font-medium">
+              {pricingType === "custom" ? "Custom" : appliedGroup.name}
+            </span>
+          )}
+          {effectiveMoq > 1 && (
+            <span className="text-[10px] bg-white/10 text-gray-200 px-1.5 py-0.5 rounded">
+              MOQ: {effectiveMoq}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Slide-up Action Drawer on Desktop / Hover */}

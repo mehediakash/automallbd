@@ -10,6 +10,7 @@ import {
 import JoditEditor from "jodit-react";
 import axios from "../Components/Axios"; // Adjust the path as per your folder structure
 import ServerLink, { getImageUrl } from "../Components/ServerLink";
+import GroupPricingMoqEditor from "../Components/GroupPricingMoqEditor";
 
 const AllProduct = () => {
   const [sizes, setSizes] = useState([]);
@@ -28,6 +29,10 @@ const AllProduct = () => {
   const [removedPhotos, setRemovedPhotos] = useState([]);
   const [form] = Form.useForm();
   const editor = useRef(null); // Editor reference
+  const [customerGroups, setCustomerGroups] = useState([]);
+  const [groupPricing, setGroupPricing] = useState([]);
+  const [groupMOQ, setGroupMOQ] = useState([]);
+  const watchedPrice = Form.useWatch("price", form);
 
   const joditConfig = {
     readonly: false, // allows editing
@@ -61,7 +66,17 @@ const AllProduct = () => {
   };
   useEffect(() => {
     fetchProducts();
+    fetchCustomerGroups();
   }, []);
+
+  const fetchCustomerGroups = async () => {
+    try {
+      const { data } = await axios.get("/customer-groups");
+      setCustomerGroups(data.groups || []);
+    } catch (error) {
+      console.error("Failed to fetch customer groups", error);
+    }
+  };
 
   const fetchProducts = async () => {
     try {
@@ -123,6 +138,20 @@ const AllProduct = () => {
     });
     setSizes(product.size || []); // Initialize sizes for editing
     setColors(product.color || []); // Initialize colors for editing
+    setGroupPricing(
+      (product.groupPricing || []).map((gp) => ({
+        customerGroup: gp.customerGroup?._id || gp.customerGroup,
+        customPrice: gp.customPrice,
+        isActive: gp.isActive !== false,
+      }))
+    );
+    setGroupMOQ(
+      (product.groupMOQ || []).map((gm) => ({
+        customerGroup: gm.customerGroup?._id || gm.customerGroup,
+        moq: gm.moq,
+        isActive: gm.isActive !== false,
+      }))
+    );
     setIsModalOpen(true);
   };
 
@@ -141,6 +170,8 @@ const AllProduct = () => {
     setEditingProduct(null);
     setSizes([]);
     setColors([]);
+    setGroupPricing([]);
+    setGroupMOQ([]);
     form.resetFields();
   };
 
@@ -164,6 +195,8 @@ const AllProduct = () => {
       // Append color and size arrays
       sizes.forEach((size) => formData.append("size[]", size));
       colors.forEach((color) => formData.append("color[]", color));
+      formData.append("groupPricing", JSON.stringify(groupPricing));
+      formData.append("groupMOQ", JSON.stringify(groupMOQ));
 
       if (editingProduct.newPhotos) {
         editingProduct.newPhotos.forEach((file) => {
@@ -379,6 +412,15 @@ const AllProduct = () => {
               )}
             </Form.Item>
           </div>
+
+          <GroupPricingMoqEditor
+            regularPrice={watchedPrice ?? editingProduct?.price}
+            groups={customerGroups}
+            groupPricing={groupPricing}
+            onChangeGroupPricing={setGroupPricing}
+            groupMOQ={groupMOQ}
+            onChangeGroupMOQ={setGroupMOQ}
+          />
 
           {/* Image Upload Section */}
           <div className="mb-4">

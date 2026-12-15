@@ -54,6 +54,46 @@ const orderSchema = new Schema({
     required: [true, "Shipping charge is required"],
     default: 0,
   },
+  // Immutable transaction & pricing snapshot fields (additive for backward compatibility)
+  user: {
+    type: Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+  },
+  productNameSnapshot: {
+    type: String,
+  },
+  customerGroup: {
+    type: Schema.Types.ObjectId,
+    ref: "CustomerGroup",
+    default: null,
+  },
+  customerGroupName: {
+    type: String,
+    default: "Retail Customer (Guest)",
+  },
+  regularUnitPrice: {
+    type: Number,
+  },
+  unitPrice: {
+    type: Number,
+  },
+  appliedDiscountPercent: {
+    type: Number,
+    default: 0,
+  },
+  pricingSource: {
+    type: String,
+    enum: ["custom", "percentage", "retail"],
+    default: "retail",
+  },
+  subtotal: {
+    type: Number,
+  },
+  moqApplied: {
+    type: Number,
+    default: 1,
+  },
 
   createdAt: {
     type: Date,

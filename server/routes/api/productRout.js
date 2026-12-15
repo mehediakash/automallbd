@@ -7,13 +7,31 @@ const {
   editProduct,
   deleteProduct,
   getproduct,
+  getProductGroupPricing,
+  updateProductGroupPricing,
+  getProductGroupMOQ,
+  updateProductGroupMOQ,
 } = require("../../Controller/ProductController");
+const {
+  authenticate,
+  requireAuth,
+  requireAdmin,
+} = require("../../middleware/authMiddleware");
 
-_.post("/uploadProduct", uploadProduct);
-_.get("/allproduct", getAllProduct);
-_.get("/singelproduct/:id", getproduct);
-_.put("/editProduct/:id", editProduct);
-_.delete("/deleteProduct/:id", deleteProduct);
-_.delete("/removeImage/:id", deleteProduct);
+// Public product browsing (optional JWT awareness)
+_.get("/allproduct", authenticate, getAllProduct);
+_.get("/singelproduct/:id", authenticate, getproduct);
+
+// Protected Admin product management
+_.post("/uploadProduct", requireAuth, requireAdmin, uploadProduct);
+_.put("/editProduct/:id", requireAuth, requireAdmin, editProduct);
+_.delete("/deleteProduct/:id", requireAuth, requireAdmin, deleteProduct);
+_.delete("/removeImage/:id", requireAuth, requireAdmin, deleteProduct);
+
+// Protected Admin product-specific group pricing & MOQ overrides
+_.get("/:id/group-pricing", requireAuth, requireAdmin, getProductGroupPricing);
+_.put("/:id/group-pricing", requireAuth, requireAdmin, updateProductGroupPricing);
+_.get("/:id/group-moq", requireAuth, requireAdmin, getProductGroupMOQ);
+_.put("/:id/group-moq", requireAuth, requireAdmin, updateProductGroupMOQ);
 
 module.exports = _;

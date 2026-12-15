@@ -4,6 +4,8 @@ const path = require("path");
 const sendEmail = require("../utils/sendEmail");
 const uploadProductModel = require("../model/uploadProductModel");
 const { calculateShipping } = require("../utils/districts");
+const { resolveProductPrice, roundCurrency } = require("../utils/pricingHelper");
+const { validateLineItemMOQ } = require("../utils/moqHelper");
 
 async function createOrder(req, res) {
   try {
@@ -11,7 +13,6 @@ async function createOrder(req, res) {
       product,
       phoneNumber,
       quantity,
-      totalPrice,
       streetAddress,
       email,
       size,
@@ -30,6 +31,26 @@ async function createOrder(req, res) {
       });
     }
 
+    // Load actual Product from MongoDB (never trust client-submitted price/group)
+    const productDoc = await uploadProductModel.findById(product);
+    if (!productDoc) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+
+    // Validate quantity against resolved MOQ for the authenticated customer or guest
+    const qty = Number(quantity);
+    const moqCheck = validateLineItemMOQ(productDoc, qty, req.user);
+    if (!moqCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: moqCheck.message,
+        effectiveMoq: moqCheck.moq,
+      });
+    }
+
     // Determine final shipping charge server-side to prevent tampering
     // If client explicitly passed 0 for subsequent products in a multi-item cart, allow 0;
     // otherwise use the server-calculated rate (70 for Dhaka, 130 for outside Dhaka).
@@ -38,25 +59,15 @@ async function createOrder(req, res) {
         ? 0
         : shippingCalc.shippingCharge;
 
-    const productDetails = await uploadProductModel.find({
-      _id: { $in: product },
-    });
-
-    const unitPrice =
-      productDetails.length > 0 && productDetails[0].price
-        ? Number(productDetails[0].price)
-        : 0;
-
-    const finalTotalPrice =
-      unitPrice > 0
-        ? Number(
-            (unitPrice * Number(quantity) + finalShippingCharge).toFixed(2),
-          )
-        : Number(totalPrice || 0);
+    // Resolve unit price using Phase 4 centralized pricing service
+    const pricing = resolveProductPrice(productDoc, req.user);
+    const unitPrice = pricing.customerPrice;
+    const subtotal = roundCurrency(unitPrice * qty);
+    const finalTotalPrice = roundCurrency(subtotal + finalShippingCharge);
 
     const newOrder = new orderModel({
-      product,
-      quantity,
+      product: productDoc._id,
+      quantity: qty,
       phoneNumber,
       totalPrice: finalTotalPrice,
       streetAddress,
@@ -67,6 +78,18 @@ async function createOrder(req, res) {
       color: color || "",
       email,
       name,
+      // Immutable transaction snapshot
+      user: req.user?._id || null,
+      productNameSnapshot: productDoc.title,
+      customerGroup: pricing.appliedCustomerGroup?._id || null,
+      customerGroupName:
+        pricing.appliedCustomerGroup?.name || "Retail Customer (Guest)",
+      regularUnitPrice: pricing.regularPrice,
+      unitPrice,
+      appliedDiscountPercent: pricing.discountPercent || 0,
+      pricingSource: pricing.pricingType,
+      subtotal,
+      moqApplied: moqCheck.moq,
     });
     await newOrder.save();
 
@@ -76,7 +99,7 @@ async function createOrder(req, res) {
         "../views/invoiceTemplate.ejs",
       );
       const invoiceHtml = await ejs.renderFile(invoiceTemplatePath, {
-        order: { ...newOrder.toObject(), product: productDetails },
+        order: { ...newOrder.toObject(), product: [productDoc] },
         email,
       });
 

@@ -10,7 +10,8 @@ import { Link } from "react-router-dom";
 import axios from "./Axios";
 import { MdCategory } from "react-icons/md";
 import ServerLink, { getImageUrl } from "./Serverlink";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { logoutCustomer } from "./store/slices/cartSlice";
 
 const Navbar = () => {
   const [open, setOpen] = useState(false);
@@ -20,7 +21,10 @@ const Navbar = () => {
   const [searchResults, setSearchResults] = useState([]);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
-  const products = useSelector((state) => state.orebiReducer.products);
+  const dispatch = useDispatch();
+  const { products, customerUser, customerToken } = useSelector(
+    (state) => state.orebiReducer,
+  );
 
   // Prevent body scroll when mobile drawer is open
   useEffect(() => {
@@ -147,8 +151,51 @@ const Navbar = () => {
               </nav>
             </div>
 
-            {/* Right Section: Search & Cart */}
+            {/* Right Section: Account, Search & Cart */}
             <div className="flex items-center justify-end gap-2.5 sm:gap-4 flex-1 md:flex-none">
+              {/* Desktop Account Links */}
+              <div className="hidden md:flex items-center gap-3 text-xs lg:text-sm font-medium text-white">
+                {customerToken && customerUser ? (
+                  <>
+                    <Link
+                      to="/account"
+                      className="hover:text-primary transition-colors flex items-center gap-1.5"
+                    >
+                      <span className="truncate max-w-[110px]">
+                        {customerUser.name || "Account"}
+                      </span>
+                      {customerUser.customerGroup?.name && (
+                        <span className="text-[10px] bg-primary/90 text-white px-2 py-0.5 rounded-full">
+                          {customerUser.customerGroup.name}
+                        </span>
+                      )}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => dispatch(logoutCustomer())}
+                      className="text-gray-300 hover:text-primary transition-colors cursor-pointer"
+                    >
+                      Logout
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      to="/login"
+                      className="hover:text-primary transition-colors"
+                    >
+                      Login
+                    </Link>
+                    <Link
+                      to="/register"
+                      className="bg-primary text-white px-3 py-1 rounded-full hover:opacity-90 transition-opacity"
+                    >
+                      Register
+                    </Link>
+                  </>
+                )}
+              </div>
+
               {/* Search Trigger */}
               <button
                 type="button"
@@ -378,6 +425,58 @@ const Navbar = () => {
                   Contact US
                 </Link>
               </li>
+              {customerToken && customerUser ? (
+                <>
+                  <li>
+                    <Link
+                      to="/account"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-gray-50 hover:bg-red-50/50 border border-gray-100 text-sm font-medium text-gray-700 hover:text-primary transition-all duration-200"
+                    >
+                      <span>My Account ({customerUser.name || "Profile"})</span>
+                      {customerUser.customerGroup?.name && (
+                        <span className="text-[10px] bg-primary text-white px-2 py-0.5 rounded-full">
+                          {customerUser.customerGroup.name}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        dispatch(logoutCustomer());
+                        setOpen(false);
+                      }}
+                      className="w-full text-left flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-100 text-sm font-medium text-primary cursor-pointer"
+                    >
+                      Logout
+                    </button>
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    <Link
+                      to="/login"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-gray-50 hover:bg-red-50/50 border border-gray-100 text-sm font-medium text-gray-700 hover:text-primary transition-all duration-200"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary/40"></span>
+                      Customer Login
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to="/register"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-primary text-white text-sm font-medium"
+                    >
+                      Register (B2C / B2B)
+                    </Link>
+                  </li>
+                </>
+              )}
             </ul>
           </div>
         </div>

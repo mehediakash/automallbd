@@ -5,12 +5,14 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation, Pagination, Autoplay } from "swiper/modules";
 import "swiper/swiper-bundle.css";
 import { getImageUrl } from "./Serverlink";
+import { useSelector } from "react-redux";
 
 const Product = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const customerToken = useSelector((state) => state.orebiReducer.customerToken);
 
-  // Fetch products from authoritative endpoint
+  // Fetch products from authoritative endpoint (re-fetches when auth session changes)
   useEffect(() => {
     const fetchProducts = async () => {
       try {
@@ -37,7 +39,7 @@ const Product = () => {
     };
 
     fetchProducts();
-  }, []);
+  }, [customerToken]);
 
   if (!loading && products.length === 0) {
     return null;

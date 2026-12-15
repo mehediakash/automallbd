@@ -7,6 +7,9 @@ const order = require("./orderRouter.js")
 const banner = require("./bannerRouter.js")
 const brand = require("./brandRouter.js")
 const searchRouter = require("./searchRouter.js")
+const customerGroupRouter = require("./customerGroupRouter.js")
+const customerRouter = require("./customerRouter.js")
+const pricingRouter = require("./pricingRouter.js")
 
 _.use("/auth",authRouter )
 _.use("/category",categoryRouter )
@@ -15,5 +18,8 @@ _.use("/order",order )
 _.use("/find",searchRouter )
 _.use("/banner",banner )
 _.use("/brand",brand )
+_.use("/customer-groups",customerGroupRouter )
+_.use("/customers",customerRouter )
+_.use("/pricing",pricingRouter )
 
 module.exports = _

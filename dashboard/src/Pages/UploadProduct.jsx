@@ -22,6 +22,7 @@ import axios from "../Components/Axios";
 import { ImCancelCircle } from "react-icons/im";
 import JoditEditor from "jodit-react";
 import "react-quill/dist/quill.snow.css";
+import GroupPricingMoqEditor from "../Components/GroupPricingMoqEditor";
 
 const { Dragger } = Upload;
 
@@ -48,6 +49,10 @@ const UploadProduct = () => {
   const colorInputRef = useRef(null);
   const [content, setContent] = useState("");
   const editor = useRef(null); // Editor reference
+  const [customerGroups, setCustomerGroups] = useState([]);
+  const [groupPricing, setGroupPricing] = useState([]);
+  const [groupMOQ, setGroupMOQ] = useState([]);
+  const watchedPrice = Form.useWatch("price", productForm);
 
   const handleSizeClose = (removedSize) => {
     setSizes(sizes.filter((size) => size !== removedSize));
@@ -95,7 +100,17 @@ const UploadProduct = () => {
     fetchCategories();
     fetchSubCategories();
     fetchBrands();
+    fetchCustomerGroups();
   }, []);
+
+  const fetchCustomerGroups = async () => {
+    try {
+      const response = await axios.get("/customer-groups");
+      setCustomerGroups(response.data.groups || []);
+    } catch (error) {
+      console.error("Error fetching customer groups:", error);
+    }
+  };
 
   const fetchCategories = async () => {
     try {
@@ -179,6 +194,13 @@ const UploadProduct = () => {
     sizes.forEach((size) => formData.append("size[]", size));
     colors.forEach((color) => formData.append("color[]", color));
 
+    if (groupPricing.length > 0) {
+      formData.append("groupPricing", JSON.stringify(groupPricing));
+    }
+    if (groupMOQ.length > 0) {
+      formData.append("groupMOQ", JSON.stringify(groupMOQ));
+    }
+
     variantFileList.forEach((file) => {
       formData.append("photo", file);
     });
@@ -197,6 +219,8 @@ const UploadProduct = () => {
       setVariants([]);
       setDescription("");
       setImagePreviewUrls([]);
+      setGroupPricing([]);
+      setGroupMOQ([]);
     } catch (error) {
       console.error("Error creating product:", error.response || error.message);
       message.error("Something went wrong, Try again!");
@@ -443,6 +467,16 @@ const UploadProduct = () => {
             onBlur={(newContent) => setContent(newContent)} // Updates content on blur
           />
         </Form.Item>
+
+              <GroupPricingMoqEditor
+                regularPrice={watchedPrice}
+                groups={customerGroups}
+                groupPricing={groupPricing}
+                onChangeGroupPricing={setGroupPricing}
+                groupMOQ={groupMOQ}
+                onChangeGroupMOQ={setGroupMOQ}
+              />
+
               <Dragger {...variantUploadProps} onChange={handleImagePreview}>
                 <p className="ant-upload-drag-icon">
                   <InboxOutlined />

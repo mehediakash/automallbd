@@ -21,6 +21,9 @@ import ShippingRates from "./pages/shippingRates";
 import RefundsAndReplacements from "./pages/RefundsAndReplacements";
 import TermsCondition from "./pages/termsCondition";
 import Ourteam from "./pages/ourteam";
+import CustomerLogin from "./pages/Login";
+import CustomerRegister from "./pages/Register";
+import Account from "./pages/Account";
 
 const router = createBrowserRouter(
   createRoutesFromElements(
@@ -42,6 +45,9 @@ const router = createBrowserRouter(
       <Route path="/refund-replace" element={<RefundsAndReplacements />} />
       <Route path="/terms-condition" element={<TermsCondition />} />
       <Route path="/ourteam" element={<Ourteam />} />
+      <Route path="/login" element={<CustomerLogin />} />
+      <Route path="/register" element={<CustomerRegister />} />
+      <Route path="/account" element={<Account />} />
     </Route>,
   ),
 );

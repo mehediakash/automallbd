@@ -1,13 +1,24 @@
 const express = require("express");
-const { createBrand, getAllBrands, getBrandById, deleteBrand, editBrand } = require("../../Controller/BrandContoller");
-const _ = express.Router()
+const {
+  createBrand,
+  getAllBrands,
+  getBrandById,
+  deleteBrand,
+  editBrand,
+} = require("../../Controller/BrandContoller");
+const {
+  requireAuth,
+  requireAdmin,
+} = require("../../middleware/authMiddleware");
+const _ = express.Router();
 
-_.post("/create", createBrand);
+// Public brand browsing
 _.get("/all", getAllBrands);
-
 _.get("/getby/:id", getBrandById);
 
-_.put("/edit/:id", editBrand);
-_.delete("/delete/:id", deleteBrand);
+// Protected Admin brand management
+_.post("/create", requireAuth, requireAdmin, createBrand);
+_.put("/edit/:id", requireAuth, requireAdmin, editBrand);
+_.delete("/delete/:id", requireAuth, requireAdmin, deleteBrand);
 
-module.exports = _
+module.exports = _;
